@@ -1,6 +1,7 @@
 
 package com.example.cartservice.service;
 
+import com.example.cartservice.client.OrderClient;
 import com.example.cartservice.dto.AddItemRequest;
 import com.example.cartservice.dto.CartResponse;
 import com.example.cartservice.dto.OrderItem;
@@ -11,14 +12,11 @@ import com.example.cartservice.model.CartItem;
 import com.example.cartservice.repository.CartRepository;
 import com.example.cartservice.repository.CartItemRepository;
 
+import feign.FeignException;
 import jakarta.transaction.Transactional;
 
-import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
-import org.springframework.web.client.ResourceAccessException;
-import org.springframework.web.client.RestClient;
-import org.springframework.web.client.RestClientResponseException;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.util.ArrayList;
@@ -29,16 +27,16 @@ public class CartService {
 
     private final CartRepository cartRepository;
     private final CartItemRepository itemRepository;
-    private final RestClient orderRestClient;
+    private final OrderClient orderClient;
 
     public CartService(
             CartRepository cartRepository,
             CartItemRepository itemRepository,
-            RestClient orderRestClient) {
+            OrderClient orderClient) {
 
         this.cartRepository = cartRepository;
         this.itemRepository = itemRepository;
-        this.orderRestClient = orderRestClient;
+        this.orderClient = orderClient;
     }
 
     @Transactional
@@ -146,39 +144,15 @@ public class CartService {
 
         try {
 
-            orders = orderRestClient.post()
-                    .uri("/api/orders")
-                    .body(orderItems)
-                    .retrieve()
-                    .body(new ParameterizedTypeReference<
-                            List<OrderResponse>>() {});
+            orders = orderClient.createOrders(orderItems);
 
-        } catch (RestClientResponseException ex) {
+        } catch (FeignException e) {
+            HttpStatus status = e.status() > 0
+                    ? HttpStatus.valueOf(e.status())
+                    : HttpStatus.SERVICE_UNAVAILABLE;
 
-            // Preserve checkout validation and stock errors from order-service.
-            if (ex.getStatusCode().value() == 409 ||
-                    ex.getStatusCode().value() == 400) {
-
-                throw new ResponseStatusException(
-                        ex.getStatusCode(),
-                        "Order Service rejected checkout",
-                        ex
-                );
-            }
-
-            throw new ResponseStatusException(
-                    HttpStatus.BAD_GATEWAY,
-                    "Order Service error",
-                    ex
-            );
-
-        } catch (ResourceAccessException ex) {
-
-            throw new ResponseStatusException(
-                    HttpStatus.SERVICE_UNAVAILABLE,
-                    "Order Service unavailable",
-                    ex
-            );
+            throw new ResponseStatusException(status,
+                    "Order service says: " + status.getReasonPhrase());
         }
 
         // Expect one order per cart line before marking the cart checked out.

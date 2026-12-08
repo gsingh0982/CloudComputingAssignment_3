@@ -1,6 +1,7 @@
 package com.example.cartservice.dto;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 
 public class OrderResponse {
     private Long id;
@@ -8,6 +9,7 @@ public class OrderResponse {
     private Integer quantity;
     private BigDecimal totalPrice;
     private String status;
+    private Instant createdAt;
 
     public OrderResponse() {
     }
@@ -51,4 +53,8 @@ public class OrderResponse {
     public void setStatus(String status) {
         this.status = status;
     }
+
+    public Instant getCreatedAt() { return createdAt; }
+
+    public void setCreatedAt(Instant createdAt) { this.createdAt = createdAt; }
 }
