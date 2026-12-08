@@ -1,15 +1,23 @@
 package com.example.order_service.model;
 
+import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
+import java.time.Instant;
+
 /** One persisted order per cart line. The plural table name avoids the SQL keyword ORDER. */
 @Entity
 @Table(name = "orders")
 public class Order {
+
+    public static final String CONFIRMED = "CONFIRMED";
+    public static final String IN_TRANSIT = "IN_TRANSIT";
+    public static final String DELIVERED = "DELIVERED";
+    public static final String CANCELLED = "CANCELLED";
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -23,6 +31,9 @@ public class Order {
     private Double totalPrice;
 
     private String status;
+
+    @Column(name = "created_at", nullable = false, updatable = false)
+    private Instant createdAt;
 
     public Order() {
     }
@@ -72,5 +83,13 @@ public class Order {
 
     public void setStatus(String status) {
         this.status = status;
+    }
+
+    public Instant getCreatedAt() {
+        return createdAt;
+    }
+
+    public void setCreatedAt(Instant createdAt) {
+        this.createdAt = createdAt;
     }
 }
