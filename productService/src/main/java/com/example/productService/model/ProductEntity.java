@@ -1,4 +1,4 @@
-package com.example.productService;
+package com.example.productService.model;
 
 import jakarta.persistence.*;
 
@@ -14,7 +14,7 @@ public class ProductEntity {
 
     private Double price;
 
-    // Legacy catalog quantity; inventory-service owns current stock levels.
+    // comes from the inventory service
     private Integer quantity;
 
     private String imageUrl;
