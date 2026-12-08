@@ -39,4 +39,12 @@ public class InventoryController {
 
         return ResponseEntity.ok("Stock reserved successfully");
     }
+    @PostMapping("/release")
+    public ResponseEntity<Void> releaseStock(
+            @RequestBody List<InventoryReservationRequest> requests) {
+
+        inventoryService.releaseStock(requests);
+
+        return ResponseEntity.ok().build();
+    }
 }

@@ -1,4 +1,3 @@
-
 package com.example.inventory_service.service;
 
 import com.example.inventory_service.dto.InventoryReservationRequest;
@@ -6,12 +5,9 @@ import com.example.inventory_service.model.Inventory;
 import com.example.inventory_service.repository.InventoryRepository;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
-import java.util.Map;
-import java.util.TreeMap;
 import java.util.ArrayList;
 
 @Service
@@ -33,17 +29,27 @@ public class InventoryService {
                         HttpStatus.NOT_FOUND, "Inventory not found"));
     }
 
-    @Transactional
     public void reserveStock(List<InventoryReservationRequest> requests) {
+
+        updateStock(requests, false);
+    }
+
+    public void releaseStock(List<InventoryReservationRequest> requests) {
+
+        updateStock(requests, true);
+    }
+
+    private synchronized void updateStock(
+            List<InventoryReservationRequest> requests,
+            boolean release) {
 
         if (requests == null || requests.isEmpty()) {
             throw new ResponseStatusException(
-                    HttpStatus.BAD_REQUEST, "Reservation list cannot be empty");
+                    HttpStatus.BAD_REQUEST, "Request list cannot be empty");
         }
 
-        Map<Long, Integer> requestedItems = new TreeMap<>();
+        List<Inventory> inventories = new ArrayList<>();
 
-        // Combine duplicate product IDs before checking available stock.
         for (InventoryReservationRequest request : requests) {
 
             if (request == null ||
@@ -52,44 +58,36 @@ public class InventoryService {
                     request.getQuantity() <= 0) {
 
                 throw new ResponseStatusException(
-                        HttpStatus.BAD_REQUEST, "Invalid reservation request");
+                        HttpStatus.BAD_REQUEST, "Invalid request");
             }
 
-            requestedItems.merge(
-                    request.getProductId(),
-                    request.getQuantity(),
-                    Integer::sum
-            );
-        }
+            Inventory inventory = null;
 
-        List<Inventory> inventories = new ArrayList<>();
-
-        // Lock rows in product ID order to reduce deadlock risk.
-        for (Map.Entry<Long, Integer> item : requestedItems.entrySet()) {
-
-            Inventory inventory = inventoryRepository
-                    .findByProductIdForUpdate(item.getKey())
-                    .orElseThrow(() -> new ResponseStatusException(
-                            HttpStatus.NOT_FOUND, "Inventory not found"));
-
-            if (inventory.getAvailable() == null ||
-                    inventory.getAvailable() < item.getValue()) {
-                throw new ResponseStatusException(
-                        HttpStatus.CONFLICT,
-                        "Insufficient stock for product: " + item.getKey());
+            for (Inventory item : inventories) {
+                if (item.getProductId().equals(request.getProductId())) {
+                    inventory = item;
+                    break;
+                }
             }
 
-            inventories.add(inventory);
-        }
+            if (inventory == null) {
+                inventory = getInventoryByProductId(request.getProductId());
+                inventories.add(inventory);
+            }
 
-        // Apply deductions after every stock check passes.
-        for (Inventory inventory : inventories) {
+            if (release) {
+                inventory.setAvailable(
+                        inventory.getAvailable() + request.getQuantity());
+            } else {
 
-            Integer quantity = requestedItems.get(inventory.getProductId());
+                if (inventory.getAvailable() < request.getQuantity()) {
+                    throw new ResponseStatusException(
+                            HttpStatus.CONFLICT, "Insufficient stock");
+                }
 
-            inventory.setAvailable(
-                    inventory.getAvailable() - quantity
-            );
+                inventory.setAvailable(
+                        inventory.getAvailable() - request.getQuantity());
+            }
         }
 
         inventoryRepository.saveAll(inventories);
