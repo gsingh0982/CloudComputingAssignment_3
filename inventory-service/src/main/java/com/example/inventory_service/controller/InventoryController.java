@@ -12,7 +12,6 @@ import java.util.List;
 
 @RestController
 @RequestMapping("/api/inventory")
-@CrossOrigin(origins = "http://localhost:3000")
 public class InventoryController {
 
     private final InventoryService inventoryService;
@@ -38,5 +37,13 @@ public class InventoryController {
         inventoryService.reserveStock(requests);
 
         return ResponseEntity.ok("Stock reserved successfully");
+    }
+    @PostMapping("/release")
+    public ResponseEntity<Void> releaseStock(
+            @RequestBody List<InventoryReservationRequest> requests) {
+
+        inventoryService.releaseStock(requests);
+
+        return ResponseEntity.ok().build();
     }
 }
