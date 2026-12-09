@@ -1,75 +1,122 @@
-# Cloud-native e-commerce store
+# Tech Supply: The Store Behind a Gateway
 
-PROG3350 Assignment Three. Four Spring Boot services share PostgreSQL, with each service owning its own tables. The React storefront reads the catalog and stock and sends cart actions to cart-service.
+PROG3350 Assignment Four. A store made of small Spring Boot services. The browser talks only to the API gateway. The services find each other through Eureka and call each other with OpenFeign.
 
-## Run the six containers
+## Before you start
 
-Start Docker Desktop, unzip the project, and open a terminal in the project root. Ports 3000, 5433, and 8080–8083 must be free. Stop any earlier IntelliJ runs, frontend dev server, or local database container using those ports.
+- Install **Docker Desktop** and make sure it is running. Nothing else is needed (no Java, Maven or Node).
+- Make sure these ports are free on your computer: **3000, 8080, 8761, 5433**.
 
-Run `.\run.ps1` in PowerShell or `bash run.sh` on macOS, Linux, or Git Bash. The scripts follow the commands below and wait for PostgreSQL before building and starting the apps. Everything builds inside Docker. If a run was interrupted, use the shutdown steps before trying again.
+## How to run it
 
-| Container | Host port | Container port | Owner |
-| --- | --- | --- | --- |
-| `store-db` | 5433 | 5432 | Shared |
-| `product-service` | 8080 | 8080 | gsingh0982 |
-| `inventory-service` | 8082 | 8082 | DavidJay109 |
-| `order-service` | 8081 | 8081 | Favour Adesiyan |
-| `cart-service` | 8083 | 8083 | mamir203626 |
-| `frontend` | 3000 | 80 | To confirm |
+**Step 1.** Unzip the project and open the folder in IntelliJ IDEA (or any terminal).
 
-A fresh checkout needs a Dockerfile in each of the five app folders. If product or inventory is missing its Dockerfile, get it from the service owner before starting the full stack. Include a `.dockerignore` in each build context to exclude local build output and dependencies.
+**Step 2.** Open a terminal in the project folder (the folder that contains `docker-compose.yml`).
 
-### Manual commands (PowerShell)
+**Step 3.** Run this one command:
 
-Create the network and start the seeded database.
-
-```powershell
-$dbInit = Join-Path (Get-Location).Path 'db/init'
-docker network create store-net
-docker run -d --name store-db --network store-net -p 127.0.0.1:5433:5432 -e POSTGRES_DB=store -e POSTGRES_USER=postgres -e POSTGRES_PASSWORD=postgres --mount "type=bind,source=$dbInit,target=/docker-entrypoint-initdb.d,readonly" postgres:16
-docker logs store-db --tail 20
+```
+docker compose up --build
 ```
 
-Wait for PostgreSQL to finish initialization and report that it is ready. The SQL in `db/init` seeds 12 products and 12 inventory rows on the first start. Product 3 has zero stock. The root `db.env` gives the Java containers the database address and demo login.
+**Step 4.** Wait about **90 seconds**. The first run takes longer because Docker builds every service. The services need a little time to register with Eureka.
 
-Build the five images. The `productService` directory builds the image named `product-service`.
+**Step 5.** Open the Eureka dashboard at http://localhost:8761 and check that these are listed:
+`API-GATEWAY`, `PRODUCT-SERVICE`, `INVENTORY-SERVICE`, `CART-SERVICE`, `ORDER-SERVICE`.
 
-```powershell
-docker build -t product-service ./productService
-docker build -t inventory-service ./inventory-service
-docker build -t order-service ./order-service
-docker build -t cart-service ./cart-service
-docker build -t frontend ./frontend
+**Step 6.** Open the store at http://localhost:3000.
+
+**Step 7.** (Optional) Check that every container is healthy. Open a second terminal and run:
+
+```
+docker compose ps
 ```
 
-Start the Java services and frontend on `store-net`.
+Every container should say `healthy`.
 
-```powershell
-docker run -d --name product-service --network store-net -p 127.0.0.1:8080:8080 --restart on-failure --env-file db.env product-service
-docker run -d --name inventory-service --network store-net -p 127.0.0.1:8082:8082 --restart on-failure --env-file db.env inventory-service
-docker run -d --name order-service --network store-net -p 127.0.0.1:8081:8081 --restart on-failure --env-file db.env -e PRODUCT_SERVICE_URL=http://product-service:8080 -e INVENTORY_SERVICE_URL=http://inventory-service:8082 order-service
-docker run -d --name cart-service --network store-net -p 127.0.0.1:8083:8083 --restart on-failure --env-file db.env -e ORDER_SERVICE_URL=http://order-service:8081 cart-service
-docker run -d --name frontend --network store-net -p 127.0.0.1:3000:80 frontend
+## How to test it
+
+**Step 1.** In the store, add two different products to the cart and click **Checkout**.
+
+**Step 2.** Click **My Orders**. Both orders show **Confirmed** with a countdown. The stock has gone down.
+
+**Step 3.** Click **Cancel order** on one of them within one minute. It becomes **Cancelled** and that product's stock goes back up.
+
+**Step 4.** Leave the other order alone. After about 1 minute it shows **In transit** and the Cancel button disappears.
+
+**Step 5.** After about 2 minutes it shows **Delivered**.
+
+**Step 6.** Try to cancel an order after its first minute through the gateway. It is refused with a 409 and a clear message:
+
+```
+curl -X POST http://localhost:8080/api/orders/1/cancel
 ```
 
-Open http://localhost:3000 once the Java services finish starting. Java containers reach each other by name on `store-net`. The browser reaches the services through their published localhost ports.
+**Step 7.** Press F12 in the browser and open the Network tab. Every request goes to `localhost:8080`.
 
-## Verify the demo
+## Ports that are published
 
-1. Run `docker ps --filter network=store-net` and check that all six containers are up.
-2. Open the storefront and check that the 12 products load with photos, prices, and stock counts.
-3. Add two products and check out. Confirm that two order numbers appear, two orders were saved, and stock went down.
-4. Add more units of an in-stock product than the store shows are available. Checkout should display an error and leave orders and stock unchanged.
+| Port | What it is |
+| --- | --- |
+| 3000 | Frontend (the store) |
+| 8080 | API gateway (the only door to the services) |
+| 8761 | Eureka dashboard |
+| 5433 | PostgreSQL (for your own tools only; inside Docker the services use `postgres:5432`) |
 
-```powershell
-docker exec store-db psql -U postgres -d store -c "SELECT * FROM orders;"
-docker exec store-db psql -U postgres -d store -c "SELECT * FROM inventory ORDER BY product_id;"
+The product, inventory, cart and order services publish **no ports**. They can only be reached through the gateway.
+
+## How to stop it
+
+**Step 1.** Press `Ctrl + C` in the terminal that is running Docker Compose, or open a new terminal in the project folder.
+
+**Step 2.** Run:
+
+```
+docker compose down
 ```
 
-Product-service also supports `POST /api/products`, `PUT /api/products/{id}`, `DELETE /api/products/{id}`, name search at `/api/products/search?name=keyboard`, and price search at `/api/products/search/price?min=20&max=100`. Product writes accept `name`, `price`, `quantity`, and an optional `imageUrl`. Inventory-service owns live stock counts.
+## How to reset the databases
 
-## Database reset and shutdown
+The database is created and filled from the `db/init` folder only the first time. To start again with fresh data:
 
-For a fresh seed, run `docker rm -f -v store-db` while the database container exists, then repeat the database start command. This deletes the database volume and all checkout data. Stop and restart the other services around a reset if they are running.
+**Step 1.** Run:
 
-To remove the containers and network, run `.\stop.ps1` in PowerShell or `bash stop.sh` in Bash. This leaves the database volume behind. To pause and later resume the same containers and database, use `docker stop frontend cart-service order-service inventory-service product-service store-db`, then `docker start store-db product-service inventory-service order-service cart-service frontend`.
+```
+docker compose down -v
+```
+
+**Step 2.** Run:
+
+```
+docker compose up --build
+```
+
+## What is inside
+
+| Folder | What it does | Port inside Docker |
+| --- | --- | --- |
+| `frontend` | The React store, including the My Orders page | 80 |
+| `api-gateway` | Routes `/api/products`, `/api/inventory`, `/api/carts` and `/api/orders` to the services by name. CORS is set here, once | 8080 |
+| `discovery-server` | Eureka registry | 8761 |
+| `product-service` | The catalog | 8080 |
+| `inventory-service` | Stock levels, including reserve and release | 8082 |
+| `cart-service` | The cart, calls order-service with OpenFeign | 8083 |
+| `order-service` | Orders and their lifecycle, calls product-service and inventory-service with OpenFeign | 8081 |
+| `db/init` | Creates and seeds the database (the `orders` table has `created_at`) | |
+
+## Who owned which part
+
+| Part | Owner |
+| --- | --- |
+| Gateway, Eureka server, product-service, Docker Compose | gsingh0982 (Gurkirat) |
+| Order lifecycle (cancel, in transit, delivered), order-service OpenFeign | Favour Adesiyan |
+| Inventory-service, including the release endpoint | David Jaiyeola (DavidJay109) |
+| Cart-service OpenFeign migration | mamir203626 |
+| Frontend: calls only the gateway, My Orders page, new design | gsingh0982 (Gurkirat) |
+
+## If something goes wrong
+
+- **A port is already in use:** stop whatever uses it, or run `docker compose down` and try again.
+- **The store shows no products right after starting:** wait another 30 seconds and refresh. The services are still registering.
+- **The data looks old or wrong:** reset the databases (see above).
+- **See what a service is saying:** run `docker compose logs product-service` (use any service name).

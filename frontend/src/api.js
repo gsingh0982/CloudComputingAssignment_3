@@ -1,9 +1,8 @@
-const productsUrl = import.meta.env.VITE_PRODUCT_API || 'http://localhost:8080';
-const inventoryUrl = import.meta.env.VITE_INVENTORY_API || 'http://localhost:8082';
-const cartUrl = import.meta.env.VITE_CART_API || 'http://localhost:8083';
+// Every call goes through the API gateway. The browser never talks to a service directly.
+const gatewayUrl = import.meta.env.VITE_GATEWAY_URL || 'http://localhost:8080';
 
-async function request(url, method = 'GET', body) {
-  const response = await fetch(url, {
+async function request(path, method = 'GET', body) {
+  const response = await fetch(`${gatewayUrl}${path}`, {
     method,
     ...(body && {
       headers: { 'Content-Type': 'application/json' },
@@ -12,17 +11,23 @@ async function request(url, method = 'GET', body) {
   });
 
   if (!response.ok) {
-    throw Object.assign(new Error(`Request failed (${response.status})`), { status: response.status });
+    // The services answer errors as JSON with a "message" field. Keep it so the page can show it.
+    const details = await response.json().catch(() => null);
+    throw Object.assign(new Error(details?.message || `Request failed (${response.status})`), {
+      status: response.status,
+    });
   }
   return response.status === 204 ? null : response.json();
 }
 
 export const api = {
-  products: () => request(`${productsUrl}/api/products`),
-  inventory: () => request(`${inventoryUrl}/api/inventory`),
-  createCart: () => request(`${cartUrl}/api/carts`, 'POST'),
+  products: () => request('/api/products'),
+  inventory: () => request('/api/inventory'),
+  createCart: () => request('/api/carts', 'POST'),
   addItem: (id, productId, quantity) =>
-    request(`${cartUrl}/api/carts/${id}/items`, 'POST', { productId, quantity }),
-  removeItem: (id, itemId) => request(`${cartUrl}/api/carts/${id}/items/${itemId}`, 'DELETE'),
-  checkout: (id) => request(`${cartUrl}/api/carts/${id}/checkout`, 'POST'),
+    request(`/api/carts/${id}/items`, 'POST', { productId, quantity }),
+  removeItem: (id, itemId) => request(`/api/carts/${id}/items/${itemId}`, 'DELETE'),
+  checkout: (id) => request(`/api/carts/${id}/checkout`, 'POST'),
+  orders: () => request('/api/orders'),
+  cancelOrder: (id) => request(`/api/orders/${id}/cancel`, 'POST'),
 };

@@ -1,0 +1,17 @@
+# IDE files
+.idea/
+*.iml
+.vscode/
+
+# Build output
+target/
+build/
+dist/
+
+# Dependencies
+node_modules/
+
+# Local and OS files
+.DS_Store
+*.log
+.env

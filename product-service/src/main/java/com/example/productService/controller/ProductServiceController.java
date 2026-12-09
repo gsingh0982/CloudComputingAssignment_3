@@ -9,7 +9,6 @@ package com.example.productService.controller;
 
 @RestController
 @RequestMapping("/api/products")
-@CrossOrigin(origins = "http://localhost:3000")
 public class ProductServiceController {
 
     private final ProductService service;
